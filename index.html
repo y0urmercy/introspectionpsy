@@ -1,0 +1,844 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Дневник настроения</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
+    />
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+      body {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        min-height: 100vh;
+        padding: 20px;
+        font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      }
+      .card {
+        border-radius: 15px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+        margin-bottom: 20px;
+        background: white;
+        border: none;
+      }
+      .card-header {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        border-radius: 15px 15px 0 0 !important;
+        padding: 15px 20px;
+        font-weight: 600;
+      }
+      .rating-btn {
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        margin: 2px;
+        border: 2px solid #dee2e6;
+        background: white;
+        transition: all 0.2s;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .rating-btn:hover {
+        transform: scale(1.1);
+        border-color: #667eea;
+      }
+      .rating-btn.selected {
+        background: #667eea;
+        color: white;
+        border-color: #667eea;
+      }
+      .chart-container {
+        position: relative;
+        height: 300px;
+      }
+      .tg-button {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        border: none;
+        padding: 12px 24px;
+        border-radius: 10px;
+        font-weight: 600;
+        width: 100%;
+        transition: all 0.3s;
+      }
+      .tg-button:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        color: white;
+      }
+      .tab-content {
+        display: none;
+      }
+      .tab-content.active {
+        display: block;
+      }
+      .nav-tabs .nav-link {
+        color: #667eea !important;
+        font-weight: 500;
+      }
+      .nav-tabs .nav-link.active {
+        color: #764ba2 !important;
+        background: rgba(102, 126, 234, 0.1);
+      }
+      .backup-info {
+        background: #f8f9fa;
+        border-radius: 10px;
+        padding: 12px;
+        border-left: 4px solid #667eea;
+      }
+      .toast-container {
+        position: fixed;
+        bottom: 20px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 9999;
+        width: 90%;
+        max-width: 400px;
+      }
+      .toast-custom {
+        background: white;
+        border-radius: 12px;
+        padding: 15px 20px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        animation: slideUp 0.3s ease;
+        text-align: center;
+      }
+      @keyframes slideUp {
+        from {
+          opacity: 0;
+          transform: translateY(20px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+      .backup-badge {
+        display: inline-block;
+        background: #28a745;
+        color: white;
+        border-radius: 20px;
+        padding: 2px 12px;
+        font-size: 11px;
+        margin-left: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container" style="max-width: 600px">
+      <!-- Заголовок -->
+      <div class="text-center text-white mb-4">
+        <h1><i class="fas fa-smile"></i> Мой дневник</h1>
+        <p class="small" id="userInfo"></p>
+      </div>
+
+      <!-- Вкладки -->
+      <ul
+        class="nav nav-tabs nav-fill mb-3"
+        id="tabs"
+        style="background: white; border-radius: 10px; overflow: hidden"
+      >
+        <li class="nav-item">
+          <a class="nav-link active" data-tab="today" href="#"
+            ><i class="fas fa-edit"></i> Сегодня</a
+          >
+        </li>
+        <li class="nav-item">
+          <a class="nav-link" data-tab="history" href="#"
+            ><i class="fas fa-history"></i> История</a
+          >
+        </li>
+        <li class="nav-item">
+          <a class="nav-link" data-tab="stats" href="#"
+            ><i class="fas fa-chart-bar"></i> Статистика</a
+          >
+        </li>
+        <li class="nav-item">
+          <a class="nav-link" data-tab="settings" href="#"
+            ><i class="fas fa-cog"></i> Бэкап</a
+          >
+        </li>
+      </ul>
+
+      <!-- Вкладка: Сегодня -->
+      <div id="tab-today" class="tab-content active">
+        <div class="card">
+          <div class="card-header">
+            <h5 class="mb-0"><i class="fas fa-edit"></i> Запись за сегодня</h5>
+          </div>
+          <div class="card-body">
+            <form id="moodForm">
+              <div id="scales"></div>
+              <div class="mb-3">
+                <label for="comment" class="form-label"
+                  ><i class="fas fa-comment"></i> Комментарий</label
+                >
+                <textarea
+                  class="form-control"
+                  id="comment"
+                  rows="2"
+                  placeholder="Ваши мысли..."
+                ></textarea>
+              </div>
+              <button type="submit" class="tg-button">
+                <i class="fas fa-save"></i> Сохранить запись
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- Вкладка: История -->
+      <div id="tab-history" class="tab-content">
+        <div class="card">
+          <div
+            class="card-header d-flex justify-content-between align-items-center"
+          >
+            <h5 class="mb-0"><i class="fas fa-history"></i> История</h5>
+            <span class="badge bg-light text-dark" id="entryCount">0</span>
+          </div>
+          <div class="card-body" id="historyList">
+            <p class="text-muted text-center">Нет записей</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Вкладка: Статистика -->
+      <div id="tab-stats" class="tab-content">
+        <div class="card">
+          <div class="card-header">
+            <h5 class="mb-0"><i class="fas fa-chart-line"></i> График</h5>
+          </div>
+          <div class="card-body">
+            <div class="chart-container">
+              <canvas id="moodChart"></canvas>
+            </div>
+          </div>
+        </div>
+        <div class="card mt-3">
+          <div class="card-header">
+            <h5 class="mb-0">
+              <i class="fas fa-info-circle"></i> Средние значения
+            </h5>
+          </div>
+          <div class="card-body" id="avgStats">
+            <p class="text-muted text-center">Нет данных</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Вкладка: Бэкап и настройки -->
+      <div id="tab-settings" class="tab-content">
+        <div class="card">
+          <div class="card-header">
+            <h5 class="mb-0">
+              <i class="fas fa-shield-alt"></i> Резервное копирование
+            </h5>
+          </div>
+          <div class="card-body">
+            <!-- Информация о бэкапе -->
+            <div class="backup-info mb-3" id="backupInfo">
+              <div class="d-flex justify-content-between align-items-center">
+                <span><i class="fas fa-clock"></i> Последний бэкап:</span>
+                <span id="lastBackupDate" class="fw-bold">Нет</span>
+              </div>
+              <div
+                class="d-flex justify-content-between align-items-center mt-1"
+              >
+                <span><i class="fas fa-database"></i> Записей:</span>
+                <span id="backupEntryCount" class="fw-bold">0</span>
+              </div>
+            </div>
+
+            <!-- Кнопки -->
+            <div class="d-grid gap-2">
+              <button class="btn btn-primary" onclick="createBackup()">
+                <i class="fas fa-sync"></i> Создать бэкап сейчас
+              </button>
+
+              <button class="btn btn-success" onclick="exportDataToFile()">
+                <i class="fas fa-file-download"></i> Скачать бэкап (JSON)
+              </button>
+
+              <button
+                class="btn btn-warning"
+                onclick="document.getElementById('importFile').click()"
+              >
+                <i class="fas fa-file-upload"></i> Восстановить из файла
+              </button>
+              <input
+                type="file"
+                id="importFile"
+                accept=".json"
+                style="display: none"
+                onchange="importDataFromFile(this.files[0])"
+              />
+
+              <button class="btn btn-info" onclick="restoreFromBackup()">
+                <i class="fas fa-undo"></i> Восстановить из авто-бэкапа
+              </button>
+            </div>
+
+            <hr />
+
+            <div class="alert alert-danger">
+              <h6><i class="fas fa-exclamation-triangle"></i> Опасная зона</h6>
+              <button class="btn btn-danger w-100" onclick="clearAllData()">
+                <i class="fas fa-trash"></i> Удалить все данные
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast-уведомления -->
+    <div class="toast-container" id="toastContainer"></div>
+
+    <script>
+      // ============================================
+      // ТЕЛЕГРАМ WEB APP
+      // ============================================
+      let tg = window.Telegram?.WebApp;
+
+      if (tg) {
+        tg.ready();
+        tg.expand();
+        document.getElementById("userInfo").textContent =
+          `👤 ${tg.initDataUnsafe?.user?.first_name || "Гость"}`;
+      }
+
+      // ============================================
+      // КОНФИГУРАЦИЯ
+      // ============================================
+      const SCALES = {
+        mood: { label: "Настроение", emoji: "😊", color: "#667eea" },
+        sleep: { label: "Сон", emoji: "😴", color: "#4ecdc4" },
+        tension: { label: "Напряжение", emoji: "😰", color: "#ff6b6b" },
+        thinking: { label: "Мышление", emoji: "🧠", color: "#f093fb" },
+        perception: { label: "Восприятие", emoji: "👁️", color: "#ffa94d" },
+        motor: { label: "Двигательные", emoji: "🦿", color: "#845ef7" },
+        social: { label: "Социальная", emoji: "👥", color: "#51cf66" },
+      };
+      const SCALE_KEYS = Object.keys(SCALES);
+      const STORAGE_KEY = "mood_diary_data";
+      const BACKUP_KEY = "mood_diary_backup";
+
+      // ============================================
+      // РАБОТА С ДАННЫМИ
+      // ============================================
+      function getData() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          return raw ? JSON.parse(raw) : [];
+        } catch {
+          return [];
+        }
+      }
+
+      function saveData(entries) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+        // Автоматический бэкап при сохранении
+        autoBackup();
+        updateUI();
+        showToast("✅ Данные сохранены");
+      }
+
+      function getToday() {
+        return new Date().toISOString().split("T")[0];
+      }
+
+      function getEntryByDate(date) {
+        return getData().find((e) => e.date === date);
+      }
+
+      function formatDate(dateStr) {
+        const d = new Date(dateStr + "T00:00:00");
+        return d.toLocaleDateString("ru-RU", {
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+        });
+      }
+
+      function formatDateShort(dateStr) {
+        const d = new Date(dateStr + "T00:00:00");
+        return d.toLocaleDateString("ru-RU", {
+          day: "2-digit",
+          month: "2-digit",
+        });
+      }
+
+      // ============================================
+      // БЭКАПЫ
+      // ============================================
+      function getBackup() {
+        try {
+          const raw = localStorage.getItem(BACKUP_KEY);
+          return raw ? JSON.parse(raw) : null;
+        } catch {
+          return null;
+        }
+      }
+
+      function saveBackup(backup) {
+        localStorage.setItem(BACKUP_KEY, JSON.stringify(backup));
+      }
+
+      function createBackup() {
+        const entries = getData();
+        const backup = {
+          date: new Date().toISOString(),
+          entries: entries,
+          version: "1.0",
+          count: entries.length,
+        };
+
+        saveBackup(backup);
+        updateBackupInfo();
+        showToast("✅ Резервная копия создана");
+        return backup;
+      }
+
+      function autoBackup() {
+        const backup = getBackup();
+        if (!backup) {
+          createBackup();
+          return;
+        }
+
+        const lastDate = new Date(backup.date);
+        const now = new Date();
+        const diff = now - lastDate;
+        const DAY_MS = 24 * 60 * 60 * 1000;
+
+        // Бэкап раз в 24 часа
+        if (diff > DAY_MS) {
+          createBackup();
+        }
+      }
+
+      function restoreFromBackup() {
+        const backup = getBackup();
+        if (!backup) {
+          showToast("❌ Нет резервной копии");
+          return;
+        }
+
+        if (!backup.entries || backup.entries.length === 0) {
+          showToast("❌ Бэкап пуст");
+          return;
+        }
+
+        if (
+          !confirm(
+            `Восстановить ${backup.entries.length} записей от ${formatDate(backup.date.split("T")[0])}?`,
+          )
+        ) {
+          return;
+        }
+
+        saveData(backup.entries);
+        showToast(`✅ Восстановлено ${backup.entries.length} записей`);
+      }
+
+      function updateBackupInfo() {
+        const backup = getBackup();
+        const dateEl = document.getElementById("lastBackupDate");
+        const countEl = document.getElementById("backupEntryCount");
+
+        if (backup) {
+          const d = new Date(backup.date);
+          dateEl.textContent = d.toLocaleString("ru-RU");
+          countEl.textContent = backup.entries?.length || 0;
+        } else {
+          dateEl.textContent = "Нет бэкапа";
+          countEl.textContent = "0";
+        }
+      }
+
+      // ============================================
+      // ЭКСПОРТ / ИМПОРТ
+      // ============================================
+      function exportDataToFile() {
+        const entries = getData();
+        const data = {
+          date: new Date().toISOString(),
+          entries: entries,
+          version: "1.0",
+          count: entries.length,
+        };
+
+        const blob = new Blob([JSON.stringify(data, null, 2)], {
+          type: "application/json",
+        });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `mood_backup_${new Date().toISOString().split("T")[0]}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast("📁 Файл скачан");
+      }
+
+      function importDataFromFile(file) {
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function (e) {
+          try {
+            const data = JSON.parse(e.target.result);
+
+            if (!data.entries || data.entries.length === 0) {
+              showToast("❌ В файле нет данных");
+              return;
+            }
+
+            if (!confirm(`Восстановить ${data.entries.length} записей?`))
+              return;
+
+            // Сохраняем текущие данные как бэкап на всякий случай
+            createBackup();
+
+            saveData(data.entries);
+            showToast(`✅ Восстановлено ${data.entries.length} записей`);
+          } catch (err) {
+            showToast("❌ Ошибка: неверный формат файла");
+          }
+        };
+        reader.readAsText(file);
+        // Сбрасываем input
+        document.getElementById("importFile").value = "";
+      }
+
+      // ============================================
+      // ОЧИСТКА ДАННЫХ
+      // ============================================
+      function clearAllData() {
+        if (!confirm("Удалить ВСЕ данные? Это нельзя отменить!")) return;
+        if (!confirm("Вы уверены? Все записи будут удалены!")) return;
+
+        localStorage.removeItem(STORAGE_KEY);
+        localStorage.removeItem(BACKUP_KEY);
+        updateUI();
+        updateBackupInfo();
+        showToast("🗑️ Все данные удалены");
+      }
+
+      // ============================================
+      // TOAST-УВЕДОМЛЕНИЯ
+      // ============================================
+      function showToast(message) {
+        const container = document.getElementById("toastContainer");
+        const toast = document.createElement("div");
+        toast.className = "toast-custom";
+        toast.textContent = message;
+        container.appendChild(toast);
+
+        setTimeout(() => {
+          toast.style.opacity = "0";
+          toast.style.transform = "translateY(-20px)";
+          toast.style.transition = "all 0.3s";
+          setTimeout(() => toast.remove(), 300);
+        }, 2500);
+      }
+
+      // ============================================
+      // UI
+      // ============================================
+      function renderScales() {
+        const container = document.getElementById("scales");
+        let html = "";
+
+        for (const [key, scale] of Object.entries(SCALES)) {
+          html += `
+                    <div class="mb-3">
+                        <label class="form-label">${scale.emoji} ${scale.label}</label>
+                        <div class="d-flex flex-wrap gap-1" id="buttons-${key}">
+                            ${Array.from(
+                              { length: 11 },
+                              (_, i) => `
+                                <button type="button" class="rating-btn" data-scale="${key}" data-value="${i}">
+                                    ${i}
+                                </button>
+                            `,
+                            ).join("")}
+                        </div>
+                        <input type="hidden" id="input-${key}" name="${key}" value="">
+                    </div>
+                `;
+        }
+        container.innerHTML = html;
+
+        document.querySelectorAll(".rating-btn").forEach((btn) => {
+          btn.addEventListener("click", function () {
+            const scale = this.dataset.scale;
+            const value = this.dataset.value;
+
+            document
+              .querySelectorAll(`#buttons-${scale} .rating-btn`)
+              .forEach((b) => {
+                b.classList.toggle("selected", b.dataset.value === value);
+              });
+            document.getElementById(`input-${scale}`).value = value;
+          });
+        });
+      }
+
+      function renderForm() {
+        const today = getToday();
+        const entry = getEntryByDate(today);
+
+        for (const key of SCALE_KEYS) {
+          document.getElementById(`input-${key}`).value = "";
+          document
+            .querySelectorAll(`#buttons-${key} .rating-btn`)
+            .forEach((b) => {
+              b.classList.remove("selected");
+            });
+        }
+        document.getElementById("comment").value = "";
+
+        if (entry) {
+          for (const key of SCALE_KEYS) {
+            const value = entry[key] || 0;
+            document.getElementById(`input-${key}`).value = value;
+            document
+              .querySelectorAll(`#buttons-${key} .rating-btn`)
+              .forEach((b) => {
+                b.classList.toggle(
+                  "selected",
+                  parseInt(b.dataset.value) === value,
+                );
+              });
+          }
+          document.getElementById("comment").value = entry.comment || "";
+        }
+      }
+
+      function renderHistory() {
+        const entries = getData();
+        const container = document.getElementById("historyList");
+        const count = document.getElementById("entryCount");
+
+        count.textContent = entries.length;
+
+        if (entries.length === 0) {
+          container.innerHTML =
+            '<p class="text-muted text-center">Нет записей</p>';
+          return;
+        }
+
+        const sorted = [...entries].sort((a, b) =>
+          b.date.localeCompare(a.date),
+        );
+
+        let html = "";
+        for (const entry of sorted) {
+          html += `
+                    <div class="border-bottom py-2">
+                        <div class="d-flex justify-content-between">
+                            <strong>${formatDate(entry.date)}</strong>
+                            <button class="btn btn-sm btn-danger" onclick="deleteEntry('${entry.date}')">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </div>
+                        <div class="small">
+                            ${SCALE_KEYS.map((k) => `${SCALES[k].emoji}${entry[k] || 0}`).join(" ")}
+                            ${entry.comment ? `<br><i class="fas fa-comment text-muted"></i> ${entry.comment}` : ""}
+                        </div>
+                    </div>
+                `;
+        }
+        container.innerHTML = html;
+      }
+
+      function renderStats() {
+        const entries = getData();
+        const container = document.getElementById("avgStats");
+
+        if (entries.length === 0) {
+          container.innerHTML =
+            '<p class="text-muted text-center">Нет данных</p>';
+          return;
+        }
+
+        let html = '<div class="row">';
+        for (const key of SCALE_KEYS) {
+          const values = entries.map((e) => e[key] || 0);
+          const avg = (
+            values.reduce((a, b) => a + b, 0) / values.length
+          ).toFixed(1);
+          html += `
+                    <div class="col-6 col-md-3 mb-2 text-center">
+                        <div style="color: ${SCALES[key].color};">${SCALES[key].emoji}</div>
+                        <strong>${avg}</strong>
+                        <div class="small text-muted">${SCALES[key].label}</div>
+                    </div>
+                `;
+        }
+        html += "</div>";
+        container.innerHTML = html;
+      }
+
+      let moodChart = null;
+
+      function renderChart() {
+        const entries = getData();
+        const ctx = document.getElementById("moodChart").getContext("2d");
+
+        if (moodChart) moodChart.destroy();
+
+        if (entries.length === 0) {
+          moodChart = new Chart(ctx, {
+            type: "line",
+            data: {
+              labels: ["Нет данных"],
+              datasets: [{ label: "Нет данных", data: [0] }],
+            },
+            options: { responsive: true, maintainAspectRatio: false },
+          });
+          return;
+        }
+
+        const sorted = [...entries].sort((a, b) =>
+          a.date.localeCompare(b.date),
+        );
+        const labels = sorted.map((e) => formatDateShort(e.date));
+
+        const datasets = SCALE_KEYS.map((key) => ({
+          label: SCALES[key].label,
+          data: sorted.map((e) => e[key] || 0),
+          borderColor: SCALES[key].color,
+          backgroundColor: SCALES[key].color + "33",
+          tension: 0.3,
+          pointRadius: 4,
+          fill: false,
+        }));
+
+        moodChart = new Chart(ctx, {
+          type: "line",
+          data: { labels, datasets },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: {
+                position: "bottom",
+                labels: {
+                  usePointStyle: true,
+                  padding: 10,
+                  font: { size: 10 },
+                },
+              },
+            },
+            scales: {
+              y: { min: 0, max: 10, ticks: { stepSize: 1 } },
+            },
+            interaction: { intersect: false, mode: "index" },
+          },
+        });
+      }
+
+      function deleteEntry(date) {
+        if (!confirm(`Удалить запись за ${formatDate(date)}?`)) return;
+        const entries = getData().filter((e) => e.date !== date);
+        saveData(entries);
+      }
+
+      function updateUI() {
+        renderForm();
+        renderHistory();
+        renderStats();
+        renderChart();
+        updateBackupInfo();
+      }
+
+      // ============================================
+      // ВКЛАДКИ
+      // ============================================
+      document.querySelectorAll("[data-tab]").forEach((el) => {
+        el.addEventListener("click", function (e) {
+          e.preventDefault();
+          const tab = this.dataset.tab;
+
+          document
+            .querySelectorAll(".tab-content")
+            .forEach((t) => t.classList.remove("active"));
+          document
+            .querySelectorAll("[data-tab]")
+            .forEach((t) => t.classList.remove("active"));
+
+          document.getElementById(`tab-${tab}`).classList.add("active");
+          this.classList.add("active");
+        });
+      });
+
+      // ============================================
+      // ФОРМА
+      // ============================================
+      document
+        .getElementById("moodForm")
+        .addEventListener("submit", function (e) {
+          e.preventDefault();
+
+          const today = getToday();
+          const entry = {};
+
+          for (const key of SCALE_KEYS) {
+            const value = parseInt(
+              document.getElementById(`input-${key}`).value,
+            );
+            if (isNaN(value) || value < 0 || value > 10) {
+              showToast(`Оцените "${SCALES[key].label}" от 0 до 10`);
+              return;
+            }
+            entry[key] = value;
+          }
+
+          entry.date = today;
+          entry.comment =
+            document.getElementById("comment").value.trim() || null;
+
+          const entries = getData();
+          const index = entries.findIndex((e) => e.date === today);
+          if (index >= 0) {
+            entries[index] = entry;
+          } else {
+            entries.push(entry);
+          }
+
+          saveData(entries);
+
+          if (tg) {
+            tg.sendData(JSON.stringify({ action: "saved", date: today }));
+            tg.HapticFeedback.notificationOccurred("success");
+          }
+        });
+
+      // ============================================
+      // ИНИЦИАЛИЗАЦИЯ
+      // ============================================
+      document.addEventListener("DOMContentLoaded", function () {
+        renderScales();
+        updateUI();
+
+        if (tg) {
+          const user = tg.initDataUnsafe?.user;
+          if (user) {
+            localStorage.setItem("telegram_user", JSON.stringify(user));
+          }
+        }
+      });
+    </script>
+  </body>
+</html>
